@@ -62,24 +62,51 @@ export function RobotArmCanvas() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let rafId = 0;
+    let resizeRafId = 0;
     let isVisible = true;
     let width = 560;
     let height = 400;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+    const container = canvas.parentElement ?? canvas;
+
     const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      width = Math.max(280, rect.width || 560);
-      height = Math.max(240, rect.height || 400);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+      const rect = container.getBoundingClientRect();
+      const nextWidth = Math.max(280, Math.round(rect.width || 560));
+      const nextHeight = Math.max(240, Math.round(rect.height || 400));
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelWidth = Math.round(nextWidth * nextDpr);
+      const pixelHeight = Math.round(nextHeight * nextDpr);
+
+      if (
+        nextWidth === width &&
+        nextHeight === height &&
+        nextDpr === dpr &&
+        canvas.width === pixelWidth &&
+        canvas.height === pixelHeight
+      ) {
+        return;
+      }
+
+      width = nextWidth;
+      height = nextHeight;
+      dpr = nextDpr;
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
     resize();
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(canvas);
+    const resizeObserver = new ResizeObserver(() => {
+      window.cancelAnimationFrame(resizeRafId);
+      resizeRafId = window.requestAnimationFrame(() => {
+        resize();
+        if (prefersReducedMotion) {
+          drawFrame(performance.now());
+        }
+      });
+    });
+    resizeObserver.observe(container);
 
     const visibilityObserver =
       typeof IntersectionObserver !== 'undefined'
@@ -99,7 +126,7 @@ export function RobotArmCanvas() {
             { threshold: 0.05 }
           )
         : null;
-    visibilityObserver?.observe(canvas);
+    visibilityObserver?.observe(container);
 
     const originX = () => width * 0.5;
     const originY = () => height * 0.82;
@@ -390,6 +417,7 @@ export function RobotArmCanvas() {
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(resizeRafId);
       resizeObserver.disconnect();
       visibilityObserver?.disconnect();
     };
@@ -426,7 +454,7 @@ export function RobotArmCanvas() {
               setMode('track');
             }
           }}
-          className="block h-full w-full touch-none cursor-crosshair"
+          className="absolute inset-0 block h-full w-full touch-none cursor-crosshair"
         />
 
         <div className="pointer-events-none absolute top-4 left-4 right-4 flex items-center justify-between text-xs text-slate-300">
